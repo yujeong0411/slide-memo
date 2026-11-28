@@ -1,5 +1,6 @@
 # ponytail: 툴팁 self-check. run: python src/test_tooltip.py
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -94,5 +95,26 @@ hover(button)
 assert tip.isVisible()
 win.collapse()
 assert not tip.isVisible(), "접으면 툴팁을 닫는다"
+# 같은 위젯에 여러 번 띄워도 '지워지면 숨기기' 연결은 하나만 붙는다 (끌 때 15번 나던 예외)
+fresh = QPushButton("y")
+fresh.setToolTip("y")
+fresh.show()
+hover(fresh)
+app.sendEvent(fresh, QEvent(QEvent.Type.Leave))
+once = fresh.receivers(fresh.destroyed)
+for _ in range(3):
+    hover(fresh)
+    app.sendEvent(fresh, QEvent(QEvent.Type.Leave))
+assert fresh.receivers(fresh.destroyed) == once, (once, fresh.receivers(fresh.destroyed))
+# 끌 때: 툴팁 창을 지운 뒤 툴팁을 띄웠던 위젯이 지워져도 예외가 나지 않는다
+# (2.2.1은 이 예외로 Qt6Core.dll c0000409로 꺼졌다)
+errors = []
+sys.excepthook = lambda *e: errors.append(e[0].__name__)
+hover(button)
+tips.dispose()
+QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+button.deleteLater()
+QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+assert not errors, errors
 print("tooltip OK", flush=True)
 os._exit(0)

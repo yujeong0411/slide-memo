@@ -174,7 +174,8 @@ class _ToolTipManager(QObject):
 
     def hide_tip(self) -> None:
         self.owner = None
-        self.tip.hide()
+        if not self.disposed:  # 끌 때 툴팁 창을 지운 뒤에도 위젯이 지워지며 여기를 부른다 (2.2.1 c0000409)
+            self.tip.hide()
 
     def show_for(self, widget: QWidget) -> bool:
         request = getattr(widget, "tooltip_request", None)
@@ -192,7 +193,9 @@ class _ToolTipManager(QObject):
             self.hide_tip()
             return True
         if self.owner is not widget:
-            widget.destroyed.connect(self.hide_tip)
+            if not widget.property("_tip_watched"):  # 띄울 때마다 연결이 쌓이지 않게 한 번만
+                widget.setProperty("_tip_watched", True)
+                widget.destroyed.connect(self.hide_tip)
             self.tip.hide()  # 다른 자리로 옮길 때는 숨긴 뒤에 (잔상 방지)
         self.owner = widget
         self.tip.set_text(text)
