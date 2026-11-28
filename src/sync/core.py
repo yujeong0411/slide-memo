@@ -180,15 +180,21 @@ def is_ancestor(op_id: str, start_base: str | None, chain: dict[str, str | None]
     return False
 
 
+def written_after(later: Op, earlier: Op) -> bool:
+    """같은 PC가 earlier를 쓴 뒤에 later를 썼다. 그 PC는 earlier를 알고 later를 썼으므로 동시 수정이 아니다.
+    압축으로 중간 기록이 사라져 base를 따라 올라갈 수 없을 때도 판정할 수 있다 (오래 꺼졌던 PC가 받을 때)."""
+    return later.device == earlier.device and later.seq > earlier.seq
+
+
 def decide(head: Op | None, r: Op, chain: dict[str, str | None]) -> Decision:
     """받은 op r과 지금 head를 비교한다. chain은 body op의 {id: base} 기록."""
     if head is not None and head.id == r.id:
         return Decision(False)
     if newer(r, head):
-        if head is None or r.f != "body" or is_ancestor(head.id, r.base, chain):
+        if head is None or r.f != "body" or written_after(r, head) or is_ancestor(head.id, r.base, chain):
             return Decision(True)
         return Decision(True, None if head.v == r.v else head)  # 동시 수정: 지금 내용이 졌다
-    if r.f != "body" or is_ancestor(r.id, head.base, chain):
+    if r.f != "body" or written_after(head, r) or is_ancestor(r.id, head.base, chain):
         return Decision(False)
     return Decision(False, None if head.v == r.v else r)  # 동시 수정: 받은 내용이 졌다
 

@@ -279,5 +279,37 @@ assert A.memo(y.uid) is not None and A.memo(y.uid).deleted_at is None, "되살�
 same(A, B)
 for pc in (A, B):
     pc.db.close()
+
+# ===== 6. 겹침 판정: 압축 뒤 오래 꺼졌던 PC (거짓 충돌) / 정말 동시에 고친 경우 =====
+d6 = tmp / "drive6"
+A, B = PC("A6", d6), PC("B6", d6)
+m6 = A.db.create("이 PC에서만 고치는 메모", "<p>0</p>")
+settle(A, B)
+# (가) B가 꺼진 동안 A만 여러 번 고쳐 압축된다. B는 중간 기록 없이 마지막 내용만 받는다
+for i in range(1, 31):
+    A.db.update(A.memo(m6.uid).id, content=f"<p>{i}</p>")
+    A.sync()
+assert len(drive_files(d6, f"snap_{A.store.device}")) == 1, "시험 전제: 압축이 일어나야 한다"
+b_versions = len(B.db.list_versions(B.memo(m6.uid).id))
+conflicts = B.sync()
+assert conflicts == [], ("B는 고친 적이 없는데 겹침으로 나왔다", conflicts)
+assert B.memo(m6.uid).content == "<p>30</p>"
+assert len(B.db.list_versions(B.memo(m6.uid).id)) == b_versions, "겹침이 아니면 이전 버전을 더하지 않는다"
+settle(A, B)
+same(A, B)
+# (나) 두 PC가 서로 받기 전에 같은 메모를 다르게 고치면 지금처럼 겹침이고, 진 내용은 이전 버전에 남는다
+A.db.update(A.memo(m6.uid).id, content="<p>A가 고침</p>")
+B.db.update(B.memo(m6.uid).id, content="<p>B가 고침</p>")
+found = A.sync() + B.sync() + A.sync() + B.sync()
+assert {uid for uid, _ in found} == {m6.uid}, found
+same(A, B)
+winner = A.memo(m6.uid).content
+loser = "<p>B가 고침</p>" if winner == "<p>A가 고침</p>" else "<p>A가 고침</p>"
+assert winner in ("<p>A가 고침</p>", "<p>B가 고침</p>")
+for pc in (A, B):
+    kept = [v.content for v in pc.db.list_versions(pc.memo(m6.uid).id)]
+    assert loser in kept, (pc.name, "진 내용이 이전 버전에 없다", kept)
+for pc in (A, B):
+    pc.db.close()
 shutil.rmtree(tmp, ignore_errors=True)
 print("sync compact OK", flush=True)
