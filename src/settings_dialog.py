@@ -58,6 +58,19 @@ _COST_PER_1K: dict[str, float] = {
 }
 
 _LABEL_WIDTH = 112
+DIALOG_HEIGHT = 440      # 처음 여는 높이. 탭 내용이 더 길면 그 탭만 스크롤된다
+DIALOG_MIN_HEIGHT = 320  # 사용자가 줄일 수 있는 최소 높이 (폭은 500 고정, 디자인 md 4.6)
+
+
+def _scrolled(page: QWidget) -> QScrollArea:
+    """탭 내용을 스크롤 영역으로 감싼다. 내용 높이가 창의 최소 높이가 되지 않아 창을 줄일 수 있다."""
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    scroll.setWidget(page)
+    return scroll
 
 
 class _TestWorker(QThread):
@@ -138,17 +151,17 @@ class SettingsDialog(QDialog):
         root.setSpacing(0)
 
         tabs = QTabWidget()
-        tabs.addTab(self._build_general_tab(), "일반")
-        tabs.addTab(self._build_ai_tab(), "AI")
+        tabs.addTab(_scrolled(self._build_general_tab()), "일반")
+        tabs.addTab(_scrolled(self._build_ai_tab()), "AI")
         from sync.settings_tab import SyncTab  # 동기화 탭은 따로 둔다 (설계 6장)
 
         self._sync_tab = SyncTab(db, getattr(parent, "sync", None), open_versions=getattr(parent, "_show_versions", None))
-        tabs.addTab(self._sync_tab, "동기화")
-        tabs.addTab(self._build_info_tab(), "정보")
+        tabs.addTab(_scrolled(self._sync_tab), "동기화")
+        tabs.addTab(_scrolled(self._build_info_tab()), "정보")
         for index, asset in enumerate(("sliders-horizontal.svg", "sparkles.svg", "refresh-cw.svg", "info.svg")):
             tabs.setTabIcon(index, QIcon(A.tinted_pixmap(asset, A.current()["fg_secondary"], 16)))
         if tab == "sync":
-            tabs.setCurrentWidget(self._sync_tab)
+            tabs.setCurrentIndex(2)
         root.addWidget(tabs)
         self._tabs = tabs
 
@@ -168,6 +181,8 @@ class SettingsDialog(QDialog):
         self._close_btn.clicked.connect(self.reject)
         footer.addWidget(self._close_btn)
         root.addLayout(footer)
+        self.setMinimumHeight(DIALOG_MIN_HEIGHT)
+        self.resize(500, DIALOG_HEIGHT)
 
         self._load_settings()
         self._initial = self._collect()
@@ -397,14 +412,7 @@ class SettingsDialog(QDialog):
         outer.addStretch(1)
 
         self._ai_enabled_chk.toggled.connect(self._ai_body.setEnabled)
-        # QScrollArea로 감싸 다이얼로그 자체 높이가 길어지지 않도록
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll.setWidget(w)
-        return scroll
+        return w
 
     # ── 정보 탭 ──────────────────────────────────────────────────
     def _build_info_tab(self) -> QWidget:

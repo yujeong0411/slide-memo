@@ -93,6 +93,17 @@ for _mode in ("light", "dark"):
             assert _s.rect().contains(_h), (_mode, _v, _h, _s.size())
     _dlg.hide()
 A.apply_theme(app, "light")
+
+# 설정 창: 처음 높이는 DIALOG_HEIGHT, 사용자가 DIALOG_MIN_HEIGHT까지 줄일 수 있다 (폭은 500 고정)
+_dlg = SD.SettingsDialog(db, win)
+_dlg.show()
+app.processEvents()
+assert _dlg.height() == SD.DIALOG_HEIGHT and _dlg.width() == 500, _dlg.size()
+_dlg.resize(500, SD.DIALOG_MIN_HEIGHT)
+app.processEvents()
+assert _dlg.height() == SD.DIALOG_MIN_HEIGHT, ("탭 내용 높이 때문에 줄어들지 않는다", _dlg.height())
+assert _dlg.minimumWidth() == _dlg.maximumWidth() == 500
+_dlg.hide()
 print("theme mode OK")
 
 import testkit  # noqa: E402  창을 만든 시험은 마지막에 정리한다 (끝날 때 꺼지는 일 방지)
