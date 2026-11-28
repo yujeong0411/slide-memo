@@ -213,7 +213,22 @@ assert self_lbl.text() == relative_time(tab.ctl.last_ok_ms()) != relative_time(n
 db.set_setting_str(runner.LAST_OK_KEY, str(now_ms - 2 * H))
 tab._refresh_status()
 assert self_lbl.text() == relative_time(now_ms - 2 * H), "마지막 동기화가 바뀌면 이 PC 줄도 같이 바뀐다"
-assert "최근에 겹친 메모" in labels and "처음 메모" in buttons, "최근 7일 겹친 메모 목록"
+assert "최근에 겹친 메모" in labels and "처음 메모" in labels, "최근 7일 겹친 메모 목록"
+# 겹친 메모 줄: 연결된 PC 목록과 같은 줄(제목 글자 + 시각). 파란 밑줄 text 단추를 쓰지 않고, 동작은 ghost 단추 (9장 50)
+shows = [b for b in tab.findChildren(QPushButton) if b.text() == "이전 버전 보기"]
+assert len(shows) == len(recent_conflicts(db)) >= 2 and all(b.property("variant") == "ghost" for b in shows)
+assert not [b for b in tab.findChildren(QPushButton) if b.text() in ("처음 메모", "두 번째")], "제목을 단추로 두지 않는다"
+opened = []
+tab.open_versions = opened.append
+shows[0].click()
+assert opened == [recent_conflicts(db)[0][0]], "누르면 그 메모의 이전 버전 창"
+from PyQt6.QtCore import Qt  # noqa: E402
+from sync.settings_tab import _title_label  # noqa: E402
+
+assert _title_label("").text() == "제목 없음" and _title_label("").property("role") == "description"
+long_lbl = _title_label("아주 긴 제목 " * 20)
+assert long_lbl.text().endswith("…") and long_lbl.toolTip() == "아주 긴 제목 " * 20
+assert _title_label("<b>x</b>").textFormat() == Qt.TextFormat.PlainText
 # PC 이름은 Windows 컴퓨터 이름을 글자로만 보여 준다 (바꾸는 칸이 없다)
 from PyQt6.QtWidgets import QLineEdit  # noqa: E402
 

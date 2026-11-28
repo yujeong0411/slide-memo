@@ -629,7 +629,7 @@ class VersionDialog(AppDialog):
 
         self.body.addWidget(
             role_label(
-                f"자동 저장된 이전 내용이 {len(versions)}개 있어요. "
+                f"저장해 둔 이전 내용이 {len(versions)}개 있어요. "  # 자동 저장분과 다른 PC와 겹쳐 남긴 내용
                 "되돌려도 지금 내용이 버전으로 남으니 다시 취소할 수 있어요.",
                 "description",
             )
@@ -740,7 +740,7 @@ def _version_label(v: MemoVersion) -> str:
         stamp = datetime.fromisoformat(v.created_at).strftime("%m-%d %H:%M")
     except ValueError:
         stamp = v.created_at
-    title = v.title.strip() or "(제목 없음)"
+    title = v.title.strip() or "제목 없음"  # 괄호 없이 (디자인 md 9장 22)
     return f"{stamp}  {title[:12]}"
 
 

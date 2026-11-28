@@ -48,8 +48,25 @@ def recent_conflicts(db, now: float | None = None) -> list[tuple[int, str, int]]
             continue
         row = db.conn.execute("SELECT id, title FROM memos WHERE uid = ?", (i.get("uid"),)).fetchone()
         if row is not None:
-            out.append((row[0], row[1] or "제목 없음", int(i["at"])))
+            out.append((row[0], (row[1] or "").strip(), int(i["at"])))
     return out
+
+
+CONFLICT_TITLE_MAX_PX = 220  # 시각과 [이전 버전 보기]가 한 줄에 남도록 긴 제목은 줄임표로 자른다
+
+
+def _title_label(title: str) -> QLabel:
+    """겹친 메모 제목. 없으면 괄호 없이 "제목 없음"을 흐리게 (디자인 md 9장 22)."""
+    if not title:
+        return role_label("제목 없음", "description")
+    label = QLabel()
+    label.setTextFormat(Qt.TextFormat.PlainText)  # 제목의 < > 를 HTML로 읽지 않는다
+    label.ensurePolished()
+    shown = label.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, CONFLICT_TITLE_MAX_PX)
+    label.setText(shown)
+    if shown != title:
+        label.setToolTip(title)
+    return label
 
 
 IDLE_CLEANUP_DAYS = 7  # 이만큼 넘게 동기화하지 않은 다른 PC에만 "쓰지 않는 PC로 정리"를 보인다
@@ -208,17 +225,21 @@ class SyncTab(QWidget):
         if recent:  # 없으면 이 칸은 숨긴다 (9장 43)
             self.outer.addSpacing(12)
             self.outer.addWidget(role_label("최근에 겹친 메모", "group"))
+            # 연결된 PC 목록과 같은 줄: 제목(body) + 시각(hint), 줄 사이 8. 동작은 오른쪽 ghost 단추 (9장 50)
+            box = QVBoxLayout()
+            box.setSpacing(8)
             for memo_id, title, at in recent:
                 row = QHBoxLayout()
-                link = make_button(title, "text")
-                link.setToolTip("이전 버전 보기")
-                link.clicked.connect(lambda _c=False, mid=memo_id: self.open_versions and self.open_versions(mid))
-                row.addWidget(link)
+                row.addWidget(_title_label(title))
                 when = role_label(relative_time(at), "hint")
                 A.set_tabular(when)
                 row.addWidget(when)
                 row.addStretch(1)
-                self.outer.addLayout(row)
+                show = make_button("이전 버전 보기", "ghost")
+                show.clicked.connect(lambda _c=False, mid=memo_id: self.open_versions and self.open_versions(mid))
+                row.addWidget(show)
+                box.addLayout(row)
+            self.outer.addLayout(box)
         self.outer.addSpacing(12)
         off = make_button("연결 끊기")
         off.clicked.connect(self._disconnect)
