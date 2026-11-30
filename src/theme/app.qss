@@ -214,6 +214,9 @@ QDialog QLabel[role="badge"] {
     padding: 0 8px;
 }
 QDialog QFrame[role="line"] { background: $line; border: none; }
+/* 묶음 상자 (4.6, 9장 51): 옅은 테두리의 둥근 상자, 안의 줄은 role=line 구분선. 지금은 동기화 탭만 쓴다 */
+QDialog QFrame#groupBox { background: $bg_canvas; border: 1px solid $line; border-radius: ${r_surface}px; }
+QDialog QWidget#syncTab QLabel[role="group"] { color: $fg; }
 
 QMessageBox QLabel#qt_msgbox_label {
     font-size: ${title_px}px;
@@ -238,6 +241,12 @@ QDialog QPushButton:hover { background: $secondary_hover; }
 QDialog QPushButton:pressed { background: $secondary_press; }
 QDialog QPushButton:focus { border-color: $focus; }
 QDialog QPushButton:disabled { color: $fg_disabled; }
+/* sm(24) 단추: 묶음 상자 안 줄의 동작 ("지금 동기화", "이전 버전 보기", "쓰지 않는 PC로 정리") */
+QDialog QPushButton[controlSize="sm"] {
+    min-height: ${sm_inner}px;
+    max-height: ${sm_inner}px;
+    padding: 0 ${sm_pad}px;
+}
 
 QDialog QPushButton[variant="primary"] {
     background: $accent;
@@ -270,7 +279,7 @@ QDialog QPushButton[variant="icon"]:hover { background: $overlay_hover; }
 QDialog QPushButton[variant="icon"]:pressed { background: $overlay_press; }
 QDialog QPushButton[variant="icon"]:focus { border-color: $focus; }
 
-/* ghost(4.8): 투명 면 + fg_secondary. 동기화 탭의 "목록에서 빼기" */
+/* ghost(4.8): 투명 면 + fg_secondary. 지금 대화창에서는 쓰는 곳이 없다 (동기화 탭은 sm 보조 단추, 9장 51) */
 QDialog QPushButton[variant="ghost"] {
     background: transparent;
     color: $fg_secondary;

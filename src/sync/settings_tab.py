@@ -7,14 +7,14 @@ from datetime import datetime
 
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import QCheckBox, QFormLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 import links
 from sync import oauth
 from sync import runner
 from sync.runner import STATUS_TEXT
 from theme import apply as A
-from theme.widgets import AppDialog, make_button, role_label
+from theme.widgets import AppDialog, line, make_button, role_label
 
 RECENT_CONFLICTS_KEY = "sync_recent_conflicts"  # 이 PC 설정: [{"uid", "at"(UTC ms)}] 최근 7일
 RECENT_CONFLICT_DAYS = 7
@@ -106,10 +106,55 @@ def _clear(layout) -> None:
             _clear(item.layout())
 
 
-def _row(form: QFormLayout, text: str, field) -> None:
+ROW_HEIGHT = 40  # 상자 안 한 줄: sm 단추(24) + 위아래 8. 단추가 있든 없든 같은 높이 (4.6, 9장 51)
+
+
+def _group(title: str) -> tuple[QVBoxLayout, QVBoxLayout]:
+    """묶음 제목 + 옅은 테두리의 둥근 상자. (묶음 레이아웃, 상자 안 줄 레이아웃)을 돌려준다."""
+    wrap = QVBoxLayout()
+    wrap.setSpacing(8)
+    wrap.addWidget(role_label(title, "group"))
+    box = QFrame()
+    box.setObjectName("groupBox")
+    rows = QVBoxLayout(box)
+    rows.setContentsMargins(0, 0, 0, 0)
+    rows.setSpacing(0)
+    wrap.addWidget(box)
+    return wrap, rows
+
+
+def _add_row(rows: QVBoxLayout, *items, note: QLabel | None = None) -> None:
+    """상자에 한 줄을 더한다. 줄 사이는 1px 구분선. items의 None은 남는 자리(stretch).
+    note는 같은 줄 아래에 붙는 안내(hint)다."""
+    if rows.count():
+        rows.addWidget(line())
+    row = QWidget()
+    row.setMinimumHeight(ROW_HEIGHT)
+    v = QVBoxLayout(row)
+    v.setContentsMargins(16, 8, 16, 8)
+    v.setSpacing(4)
+    h = QHBoxLayout()
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(8)
+    for item in items:
+        h.addStretch(1) if item is None else h.addWidget(item)
+    v.addLayout(h)
+    if note is not None:
+        v.addWidget(note)
+    rows.addWidget(row)
+
+
+def _small_button(text: str):
+    """상자 안 줄의 동작: 테두리 있는 보조 단추, sm(24) (4.6, 9장 51)."""
+    button = make_button(text)
+    button.setProperty("controlSize", "sm")
+    return button
+
+
+def _field_label(text: str) -> QLabel:
     label = QLabel(text)
     label.setFixedWidth(_LABEL_WIDTH)
-    form.addRow(label, field)
+    return label
 
 
 class _Ask(AppDialog):
@@ -143,6 +188,7 @@ class _Ask(AppDialog):
 class SyncTab(QWidget):
     def __init__(self, db, controller, parent=None, *, open_versions=None) -> None:
         super().__init__(parent)
+        self.setObjectName("syncTab")  # 묶음 제목을 조금 더 또렷하게 (app.qss)
         self.db, self.ctl = db, controller
         self.open_versions = open_versions  # 메모 id → 그 메모의 이전 버전 창 (최근에 겹친 메모)
         self._grant: oauth.Grant | None = None
@@ -189,57 +235,39 @@ class SyncTab(QWidget):
         self.outer.addWidget(self.status_lbl)
 
     def _render_connected(self) -> None:
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(12)
-        _row(form, "계정", QLabel(self.db.get_setting_str(oauth.ACCOUNT_EMAIL_KEY, "")))
-        last = QHBoxLayout()
+        # 묶음마다 둥근 상자, 상자 안 줄은 구분선으로 나눈다. 세 상자의 줄 높이는 같다 (4.6, 9장 51)
+        group, rows = _group("계정 정보")
+        _add_row(rows, _field_label("계정"), QLabel(self.db.get_setting_str(oauth.ACCOUNT_EMAIL_KEY, "")), None)
         self.last_lbl = QLabel(relative_time(self.ctl.last_ok_ms()))
         A.set_tabular(self.last_lbl)
-        last.addWidget(self.last_lbl)
-        last.addStretch(1)
-        self.sync_now_btn = make_button("지금 동기화")
+        self.sync_now_btn = _small_button("지금 동기화")
         self.sync_now_btn.clicked.connect(self._sync_now)
-        last.addWidget(self.sync_now_btn)
-        holder = QWidget()
-        holder.setLayout(last)
-        last.setContentsMargins(0, 0, 0, 0)
-        _row(form, "마지막 동기화", holder)
+        _add_row(rows, _field_label("마지막 동기화"), self.last_lbl, None, self.sync_now_btn)
         # PC 이름은 Windows 컴퓨터 이름을 그대로 쓴다 (바꾸지 않는다, 9장 39)
         self.pc_name_lbl = QLabel(runner.default_pc_name())
-        _row(form, "PC 이름", self.pc_name_lbl)
-        self.outer.addLayout(form)
+        _add_row(rows, _field_label("PC 이름"), self.pc_name_lbl, None)
+        self.outer.addLayout(group)
         self.outer.addWidget(self.status_lbl)
         self.reconnect_btn = make_button("다시 연결하기", "primary")
         self.reconnect_btn.clicked.connect(self._connect)
         self.reconnect_btn.hide()
         self.outer.addWidget(self.reconnect_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.outer.addSpacing(12)
-        self.outer.addWidget(role_label("연결된 PC", "group"))
-        self.devices_box = QVBoxLayout()
-        self.devices_box.setSpacing(8)
-        self.devices_box.addWidget(role_label("PC 목록을 읽는 중이에요", "hint"))
-        self.outer.addLayout(self.devices_box)
+        group, self.devices_box = _group("연결된 PC")
+        _add_row(self.devices_box, role_label("PC 목록을 읽는 중이에요", "hint"))
+        self.outer.addLayout(group)
         recent = recent_conflicts(self.db)
         if recent:  # 없으면 이 칸은 숨긴다 (9장 43)
             self.outer.addSpacing(12)
-            self.outer.addWidget(role_label("최근에 겹친 메모", "group"))
-            # 연결된 PC 목록과 같은 줄: 제목(body) + 시각(hint), 줄 사이 8. 동작은 오른쪽 ghost 단추 (9장 50)
-            box = QVBoxLayout()
-            box.setSpacing(8)
+            # 연결된 PC 목록과 같은 줄: 제목(body) + 시각(hint) + 오른쪽 작은 보조 단추 (9장 50·51)
+            group, rows = _group("최근에 겹친 메모")
             for memo_id, title, at in recent:
-                row = QHBoxLayout()
-                row.addWidget(_title_label(title))
                 when = role_label(relative_time(at), "hint")
                 A.set_tabular(when)
-                row.addWidget(when)
-                row.addStretch(1)
-                show = make_button("이전 버전 보기", "ghost")
+                show = _small_button("이전 버전 보기")
                 show.clicked.connect(lambda _c=False, mid=memo_id: self.open_versions and self.open_versions(mid))
-                row.addWidget(show)
-                box.addLayout(row)
-            self.outer.addLayout(box)
+                _add_row(rows, _title_label(title), when, None, show)
+            self.outer.addLayout(group)
         self.outer.addSpacing(12)
         off = make_button("연결 끊기")
         off.clicked.connect(self._disconnect)
@@ -279,33 +307,32 @@ class SyncTab(QWidget):
         _clear(self.devices_box)
         self._self_when = None
         for d in devices:
-            row = QHBoxLayout()
+            items = []
             idle = idle_days(d)
             name = QLabel(d["name"] or "이름 없는 PC")
             if idle:  # 하루 넘게 동기화하지 않은 다른 PC는 흐리게 (9장 46)
                 name.setProperty("role", "description")
-            row.addWidget(name)
+            items.append(name)
             if d["is_self"]:
-                row.addWidget(role_label("이 PC", "badge"))
+                items.append(role_label("이 PC", "badge"))
             # 이 PC는 Drive에 올린 기록 대신 실제로 마지막에 동기화를 끝낸 시각 (위 "마지막 동기화"와 같은 값)
             when = role_label(relative_time(self._self_sync_ms(d) if d["is_self"] else d["last_sync"]), "hint")
             A.set_tabular(when)
-            row.addWidget(when)
+            items += [when, None]
             if d["is_self"]:
                 self._self_when = (when, d)
-            row.addStretch(1)
             if idle >= IDLE_CLEANUP_DAYS:  # 7일을 넘었다 (7일째부터)
-                out = make_button("쓰지 않는 PC로 정리", "ghost")
+                out = _small_button("쓰지 않는 PC로 정리")
                 out.clicked.connect(lambda _c=False, dev=d: self._remove(dev))
-                row.addWidget(out)
-            self.devices_box.addLayout(row)
+                items.append(out)
+            note = None
             if idle:
                 note = role_label(f"{idle}일 동안 동기화하지 않았어요. "
                                   "그 PC에서 '다시 연결해 주세요'가 떠 있을 수 있어요.", "hint")
                 note.setWordWrap(True)
-                self.devices_box.addWidget(note)
+            _add_row(self.devices_box, *items, note=note)
         if not devices:
-            self.devices_box.addWidget(role_label("아직 연결된 PC가 없어요", "hint"))
+            _add_row(self.devices_box, role_label("아직 연결된 PC가 없어요", "hint"))
 
     # ----- 동작 -----
     def _sync_now(self) -> None:
@@ -437,7 +464,7 @@ class SyncTab(QWidget):
         elif kind == "devices" and hasattr(self, "devices_box"):
             if "error" in result:
                 _clear(self.devices_box)
-                self.devices_box.addWidget(role_label(STATUS_TEXT.get(result["error"], STATUS_TEXT["failed"]), "hint"))
+                _add_row(self.devices_box, role_label(STATUS_TEXT.get(result["error"], STATUS_TEXT["failed"]), "hint"))
             else:
                 self._fill_devices(result["devices"])
         elif kind == "remove":

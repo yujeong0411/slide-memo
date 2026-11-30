@@ -181,9 +181,8 @@ from settings_dialog import SettingsDialog  # noqa: E402
 
 dlg = SettingsDialog(db, win, tab="sync")
 tab = dlg._sync_tab
-assert pump(lambda: hasattr(tab, "devices_box") and tab.devices_box.count() >= 2 and
-            not any(isinstance(tab.devices_box.itemAt(i).widget(), QLabel) and "읽는 중" in tab.devices_box.itemAt(i).widget().text()
-                    for i in range(tab.devices_box.count())))
+assert pump(lambda: hasattr(tab, "devices_box") and tab.devices_box.count() >= 3 and
+            not any("읽는 중" in w.text() for w in tab.findChildren(QLabel)))
 labels = [w.text() for w in tab.findChildren(QLabel)]
 buttons = [b.text() for b in tab.findChildren(QPushButton)]
 assert "me@example.com" in labels and "이 PC" in labels and "다른 PC" in labels, labels
@@ -214,9 +213,28 @@ db.set_setting_str(runner.LAST_OK_KEY, str(now_ms - 2 * H))
 tab._refresh_status()
 assert self_lbl.text() == relative_time(now_ms - 2 * H), "마지막 동기화가 바뀌면 이 PC 줄도 같이 바뀐다"
 assert "최근에 겹친 메모" in labels and "처음 메모" in labels, "최근 7일 겹친 메모 목록"
-# 겹친 메모 줄: 연결된 PC 목록과 같은 줄(제목 글자 + 시각). 파란 밑줄 text 단추를 쓰지 않고, 동작은 ghost 단추 (9장 50)
+# 겹친 메모 줄: 연결된 PC 목록과 같은 줄(제목 글자 + 시각). 동작은 테두리 있는 sm 보조 단추 (9장 50·51)
 shows = [b for b in tab.findChildren(QPushButton) if b.text() == "이전 버전 보기"]
-assert len(shows) == len(recent_conflicts(db)) >= 2 and all(b.property("variant") == "ghost" for b in shows)
+assert len(shows) == len(recent_conflicts(db)) >= 2
+small = [b for b in tab.findChildren(QPushButton) if b.text() in ("이전 버전 보기", "쓰지 않는 PC로 정리", "지금 동기화")]
+assert all(b.property("variant") == "secondary" and b.property("controlSize") == "sm" for b in small), "상자 안 동작은 sm 보조 단추"
+# 묶음마다 둥근 상자 셋, 상자 안 줄은 구분선으로 나누고 줄 높이가 같다 (9장 51)
+from PyQt6.QtWidgets import QFrame  # noqa: E402
+from sync.settings_tab import ROW_HEIGHT  # noqa: E402
+from theme import apply as A  # noqa: E402
+
+A.apply_theme(app, "light")  # 높이는 QSS가 정한다
+dlg.show()
+app.processEvents()
+boxes = [f for f in tab.findChildren(QFrame) if f.objectName() == "groupBox"]
+assert len(boxes) == 3, len(boxes)
+for box in boxes:
+    rows = [box.layout().itemAt(i).widget() for i in range(box.layout().count())]
+    assert all(w.property("role") == "line" for w in rows[1::2]), "줄 사이마다 구분선"
+    one_line = [w for w in rows[0::2] if not any(lb.wordWrap() for lb in w.findChildren(QLabel))]
+    assert one_line and {w.height() for w in one_line} == {ROW_HEIGHT}, (box, {w.height() for w in one_line})
+assert all(b.height() == 24 for b in small), [b.height() for b in small]
+dlg.hide()
 assert not [b for b in tab.findChildren(QPushButton) if b.text() in ("처음 메모", "두 번째")], "제목을 단추로 두지 않는다"
 opened = []
 tab.open_versions = opened.append
