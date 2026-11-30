@@ -254,8 +254,8 @@ class SyncTab(QWidget):
         self.outer.addWidget(self.reconnect_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.outer.addSpacing(12)
         group, self.devices_box = _group("연결된 PC")
-        _add_row(self.devices_box, role_label("PC 목록을 읽는 중이에요", "hint"))
         self.outer.addLayout(group)
+        self._fill_devices([], "PC 목록을 읽는 중이에요")
         recent = recent_conflicts(self.db)
         if recent:  # 없으면 이 칸은 숨긴다 (9장 43)
             self.outer.addSpacing(12)
@@ -268,10 +268,6 @@ class SyncTab(QWidget):
                 show.clicked.connect(lambda _c=False, mid=memo_id: self.open_versions and self.open_versions(mid))
                 _add_row(rows, _title_label(title), when, None, show)
             self.outer.addLayout(group)
-        self.outer.addSpacing(12)
-        off = make_button("연결 끊기")
-        off.clicked.connect(self._disconnect)
-        self.outer.addWidget(off, 0, Qt.AlignmentFlag.AlignLeft)
         self._refresh_status()
         self.ctl.run_job("devices")
 
@@ -303,9 +299,13 @@ class SyncTab(QWidget):
     def _self_sync_ms(self, d: dict) -> int:
         return (self.ctl.last_ok_ms() if self.ctl is not None else 0) or d["last_sync"]
 
-    def _fill_devices(self, devices: list[dict]) -> None:
+    def _fill_devices(self, devices: list[dict], note: str = "") -> None:
+        """PC 목록. 이 PC 줄은 목록을 읽는 중이거나 못 읽었어도 늘 둔다. 그 줄 오른쪽에 [연결 끊기]가 있다 (9장 52).
+        note는 목록 아래에 붙는 안내(읽는 중, 오류)다."""
         _clear(self.devices_box)
         self._self_when = None
+        if not any(d["is_self"] for d in devices):
+            devices = [{"device": "", "name": runner.default_pc_name(), "last_sync": 0, "is_self": True}, *devices]
         for d in devices:
             items = []
             idle = idle_days(d)
@@ -325,14 +325,19 @@ class SyncTab(QWidget):
                 out = _small_button("쓰지 않는 PC로 정리")
                 out.clicked.connect(lambda _c=False, dev=d: self._remove(dev))
                 items.append(out)
-            note = None
+            if d["is_self"]:  # 이 PC의 연결만 끊는다 (다른 PC는 그 PC에서, 9장 45). 빨간 테두리 단추 (9장 52)
+                off = _small_button("연결 끊기")
+                off.setProperty("variant", "dangerOutline")
+                off.clicked.connect(self._disconnect)
+                items.append(off)
+            idle_note = None
             if idle:
-                note = role_label(f"{idle}일 동안 동기화하지 않았어요. "
-                                  "그 PC에서 '다시 연결해 주세요'가 떠 있을 수 있어요.", "hint")
-                note.setWordWrap(True)
-            _add_row(self.devices_box, *items, note=note)
-        if not devices:
-            _add_row(self.devices_box, role_label("아직 연결된 PC가 없어요", "hint"))
+                idle_note = role_label(f"{idle}일 동안 동기화하지 않았어요. "
+                                       "그 PC에서 '다시 연결해 주세요'가 떠 있을 수 있어요.", "hint")
+                idle_note.setWordWrap(True)
+            _add_row(self.devices_box, *items, note=idle_note)
+        if note:
+            _add_row(self.devices_box, role_label(note, "hint"))
 
     # ----- 동작 -----
     def _sync_now(self) -> None:
@@ -463,8 +468,7 @@ class SyncTab(QWidget):
                 dlg.finish_ok()  # "연결됐어요"를 1초 보여 준 뒤 닫힌다
         elif kind == "devices" and hasattr(self, "devices_box"):
             if "error" in result:
-                _clear(self.devices_box)
-                _add_row(self.devices_box, role_label(STATUS_TEXT.get(result["error"], STATUS_TEXT["failed"]), "hint"))
+                self._fill_devices([], STATUS_TEXT.get(result["error"], STATUS_TEXT["failed"]))
             else:
                 self._fill_devices(result["devices"])
         elif kind == "remove":

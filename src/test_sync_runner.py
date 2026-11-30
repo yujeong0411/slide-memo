@@ -181,7 +181,7 @@ from settings_dialog import SettingsDialog  # noqa: E402
 
 dlg = SettingsDialog(db, win, tab="sync")
 tab = dlg._sync_tab
-assert pump(lambda: hasattr(tab, "devices_box") and tab.devices_box.count() >= 3 and
+assert pump(lambda: hasattr(tab, "devices_box") and tab.devices_box.count() >= 3 and  # 이 PC 줄 + 구분선 + 다른 PC 줄
             not any("읽는 중" in w.text() for w in tab.findChildren(QLabel)))
 labels = [w.text() for w in tab.findChildren(QLabel)]
 buttons = [b.text() for b in tab.findChildren(QPushButton)]
@@ -234,6 +234,29 @@ for box in boxes:
     one_line = [w for w in rows[0::2] if not any(lb.wordWrap() for lb in w.findChildren(QLabel))]
     assert one_line and {w.height() for w in one_line} == {ROW_HEIGHT}, (box, {w.height() for w in one_line})
 assert all(b.height() == 24 for b in small), [b.height() for b in small]
+
+
+# 연결 끊기: 연결된 PC 상자의 이 PC 줄 오른쪽 끝, 빨간 테두리 sm 단추 하나. 목록을 읽는 중이거나 못 읽어도 있다 (9장 52)
+def disconnect_buttons():
+    found = []
+    for i in range(tab.devices_box.count()):
+        w = tab.devices_box.itemAt(i).widget()
+        found += [(w, b) for b in w.findChildren(QPushButton) if b.text() == "연결 끊기"]
+    return found
+
+
+(row, off), = disconnect_buttons()
+assert "이 컴퓨터" in [lb.text() for lb in row.findChildren(QLabel)], "이 PC 줄에"
+assert off.property("variant") == "dangerOutline" and off.property("controlSize") == "sm" and off.height() == 24
+line_box = row.layout().itemAt(0).layout()
+assert line_box.itemAt(line_box.count() - 1).widget() is off, "줄 오른쪽 끝"
+outer_widgets = [tab.outer.itemAt(i).widget() for i in range(tab.outer.count())]
+assert not [w for w in outer_widgets if isinstance(w, QPushButton) and w.text() == "연결 끊기"], "맨 아래 단추는 없다"
+tab._fill_devices([], "PC 목록을 읽는 중이에요")
+(row, off), = disconnect_buttons()
+assert runner.default_pc_name() in [lb.text() for lb in row.findChildren(QLabel)], "읽는 중에도 이 PC 줄"
+tab._fill_devices([{"device": "b", "name": "삼일", "last_sync": now_ms, "is_self": False}])
+assert len(disconnect_buttons()) == 1, "목록에 이 PC가 없어도 이 PC 줄을 둔다"
 dlg.hide()
 assert not [b for b in tab.findChildren(QPushButton) if b.text() in ("처음 메모", "두 번째")], "제목을 단추로 두지 않는다"
 opened = []
